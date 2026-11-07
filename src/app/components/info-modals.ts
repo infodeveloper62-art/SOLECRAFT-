@@ -241,12 +241,12 @@ import { StoreService } from '../services/store';
       </div>
     }
 
-    <!-- 4. Scroll To Top Floating Button -->
+    <!-- 4. Scroll To Top Floating Button (Moved to right side) -->
     @if (showScrollTop()) {
       <button
         type="button"
         (click)="scrollToTop()"
-        class="fixed bottom-6 left-6 z-40 w-11 h-11 rounded-full bg-[#4B3928] text-white shadow-xl hover:bg-[#382B1E] flex items-center justify-center transition-all duration-300 transform hover:-translate-y-1 focus:outline-none"
+        class="fixed bottom-20 sm:bottom-6 right-4 sm:right-6 z-40 w-11 h-11 rounded-full bg-[#4B3928] text-white shadow-xl hover:bg-[#382B1E] flex items-center justify-center transition-all duration-300 transform hover:-translate-y-1 focus:outline-none cursor-pointer"
         aria-label="Scroll back to top"
       >
         <mat-icon>arrow_upward</mat-icon>
