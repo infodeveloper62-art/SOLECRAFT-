@@ -99,6 +99,11 @@ export class AdminService {
       if (res.status === 403) {
         throw new Error('Access blocked (403). Please refresh the page and try again.');
       }
+      if (res.status === 405) {
+        throw new Error(
+          'Admin API blocked on this URL (405 Method Not Allowed). This URL appears to be serving static files without the backend server. Please open /admin on the live app preview URL or re-publish the app.',
+        );
+      }
       if (res.status === 404) {
         throw new Error('Admin API endpoint not found (404). Please refresh the page.');
       }

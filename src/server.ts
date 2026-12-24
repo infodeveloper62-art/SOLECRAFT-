@@ -22,7 +22,19 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({limit: '1mb'}));
 
-const angularApp = new AngularNodeAppEngine();
+const allowedHosts = ['localhost', '127.0.0.1', '*.run.app'];
+if (process.env['APP_URL']) {
+  try {
+    const appHost = new URL(process.env['APP_URL']).hostname;
+    if (appHost && !allowedHosts.includes(appHost)) {
+      allowedHosts.push(appHost);
+    }
+  } catch {
+    // ignore malformed APP_URL
+  }
+}
+
+const angularApp = new AngularNodeAppEngine({allowedHosts});
 
 // -----------------------------------------------------------------------------
 // Server-side Security & Auth State
