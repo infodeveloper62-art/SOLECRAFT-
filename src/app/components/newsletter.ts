@@ -73,13 +73,27 @@ export class NewsletterComponent {
   readonly emailControl = new FormControl('', [Validators.required, Validators.email]);
   readonly subscribed = signal<boolean>(false);
 
-  onSubscribe(e: Event): void {
+  async onSubscribe(e: Event): Promise<void> {
     e.preventDefault();
     if (this.emailControl.invalid) {
       this.emailControl.markAsTouched();
       return;
     }
-    this.subscribed.set(true);
-    this.store.showToast('Subscription confirmed!', 'Use code ATELIER10 for 10% off.', 'success');
+    const email = (this.emailControl.value ?? '').trim();
+    try {
+      const res = await fetch('/api/newsletter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      if (!res.ok) {
+        this.store.showToast('Unable to subscribe', 'Please enter a valid email address.', 'info');
+        return;
+      }
+      this.subscribed.set(true);
+      this.store.showToast('Subscription confirmed!', 'Use code ATELIER10 for 10% off.', 'success');
+    } catch {
+      this.store.showToast('Connection error', 'Please try again in a moment.', 'info');
+    }
   }
 }

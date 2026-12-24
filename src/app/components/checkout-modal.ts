@@ -415,12 +415,12 @@ export class CheckoutModalComponent {
     cardCvv: new FormControl('892'),
   });
 
-  onSubmitOrder(): void {
+  async onSubmitOrder(): Promise<void> {
     if (this.checkoutForm.invalid) {
       this.checkoutForm.markAllAsTouched();
       return;
     }
     const val = this.checkoutForm.value as CheckoutData;
-    this.store.submitOrder(val);
+    await this.store.submitOrder(val);
   }
 }

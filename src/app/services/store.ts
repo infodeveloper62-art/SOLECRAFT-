@@ -17,6 +17,29 @@ export class StoreService {
   private readonly productsSignal = signal<Product[]>(INITIAL_PRODUCTS);
   readonly products = this.productsSignal.asReadonly();
 
+  constructor() {
+    if (typeof window !== 'undefined') {
+      void this.loadProductsFromApi();
+    }
+  }
+
+  async loadProductsFromApi(): Promise<void> {
+    try {
+      const res = await fetch('/api/products');
+      if (!res.ok) return;
+      const data = (await res.json()) as { products?: Product[] };
+      if (Array.isArray(data.products) && data.products.length > 0) {
+        this.productsSignal.set(data.products);
+      }
+    } catch {
+      // Fallback gracefully to bundled INITIAL_PRODUCTS
+    }
+  }
+
+  syncProducts(products: Product[]): void {
+    this.productsSignal.set(products);
+  }
+
   // Active Filters
   readonly activeCategory = signal<string>('All');
   readonly searchQuery = signal<string>('');
@@ -309,29 +332,81 @@ export class StoreService {
     this.lastOrder.set(null);
   }
 
-  submitOrder(formData: CheckoutData): OrderConfirmation {
-    const confirmation: OrderConfirmation = {
-      orderId: `SC-${Math.floor(100000 + Math.random() * 900000)}`,
-      date: new Date().toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      }),
-      items: [...this.cart()],
-      subtotal: this.cartSubtotal(),
-      shipping: this.shippingFee(),
-      discount: 0,
-      total: this.cartTotal(),
-      customer: formData,
-      estimatedDelivery: '3 - 5 Business Days (Express Insured)',
+  async submitOrder(formData: CheckoutData): Promise<OrderConfirmation | null> {
+    const cartSnapshot = [...this.cart()];
+    if (cartSnapshot.length === 0) {
+      return null;
+    }
+
+    const sanitizedCustomer = {
+      fullName: formData.fullName,
+      email: formData.email,
+      phone: formData.phone,
+      address: formData.address,
+      city: formData.city,
+      postalCode: formData.postalCode,
+      country: formData.country,
+      paymentMethod: formData.paymentMethod,
     };
 
-    this.lastOrder.set(confirmation);
-    this.clearCart();
-    this.isCheckoutOpen.set(false);
-    this.isOrderSuccessOpen.set(true);
-    this.showToast('Order confirmed!', `Order #${confirmation.orderId} received successfully.`, 'success');
-    return confirmation;
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer: sanitizedCustomer,
+          items: cartSnapshot.map((item) => ({
+            productId: item.product.id,
+            selectedSize: item.selectedSize,
+            selectedColor: item.selectedColor,
+            quantity: item.quantity,
+          })),
+        }),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as {
+        order?: {
+          orderId: string;
+          date: string;
+          subtotal: number;
+          shipping: number;
+          discount: number;
+          total: number;
+        };
+        error?: string;
+      };
+
+      if (!res.ok || !data.order) {
+        this.showToast(
+          'Order could not be placed',
+          data.error ?? 'Please verify your details and try again.',
+          'info',
+        );
+        return null;
+      }
+
+      const confirmation: OrderConfirmation = {
+        orderId: data.order.orderId,
+        date: data.order.date,
+        items: cartSnapshot,
+        subtotal: data.order.subtotal,
+        shipping: data.order.shipping,
+        discount: data.order.discount,
+        total: data.order.total,
+        customer: sanitizedCustomer,
+        estimatedDelivery: '3 - 5 Business Days (Express Insured)',
+      };
+
+      this.lastOrder.set(confirmation);
+      this.clearCart();
+      this.isCheckoutOpen.set(false);
+      this.isOrderSuccessOpen.set(true);
+      this.showToast('Order confirmed!', `Order #${confirmation.orderId} received successfully.`, 'success');
+      return confirmation;
+    } catch {
+      this.showToast('Connection error', 'Could not reach checkout server. Please try again.', 'info');
+      return null;
+    }
   }
 
   buyNow(product: Product, size?: number, colorName?: string): void {

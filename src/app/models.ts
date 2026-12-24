@@ -53,3 +53,54 @@ export interface OrderConfirmation {
   customer: CheckoutData;
   estimatedDelivery: string;
 }
+
+export type OrderStatus = 'Pending' | 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled';
+
+export interface AdminOrderRecord {
+  orderId: string;
+  createdAt: string;
+  date: string;
+  items: {
+    productId: string;
+    name: string;
+    image: string;
+    price: number;
+    selectedSize: number;
+    selectedColor: string;
+    quantity: number;
+  }[];
+  subtotal: number;
+  shipping: number;
+  discount: number;
+  total: number;
+  status: OrderStatus;
+  customer: {
+    fullName: string;
+    email: string;
+    phone: string;
+    address: string;
+    city: string;
+    postalCode: string;
+    country: string;
+    paymentMethod: 'cod' | 'card' | 'paypal';
+  };
+}
+
+export interface NewsletterSubscriber {
+  email: string;
+  subscribedAt: string;
+}
+
+export interface AdminOverview {
+  totalProducts: number;
+  newArrivalsCount: number;
+  bestSellersCount: number;
+  totalOrders: number;
+  pendingOrders: number;
+  totalRevenue: number;
+  totalSubscribers: number;
+  recentOrders: AdminOrderRecord[];
+  categoryBreakdown: { category: string; count: number }[];
+  authSource: 'env' | 'setup';
+}
+
