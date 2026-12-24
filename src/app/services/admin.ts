@@ -43,36 +43,69 @@ export class AdminService {
   readonly isLoading = signal<boolean>(false);
   readonly errorMessage = signal<string>('');
 
-  private authHeaders(): Record<string, string> {
+  private authHeaders(hasBody = false): Record<string, string> {
     const token = this.tokenSignal();
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      Accept: 'application/json',
     };
+    if (hasBody) {
+      headers['Content-Type'] = 'application/json';
+    }
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
     return headers;
   }
 
-  private async request<T>(url: string, options: RequestInit = {}): Promise<T> {
-    const res = await fetch(url, {
-      ...options,
-      headers: {
-        ...this.authHeaders(),
-        ...(options.headers as Record<string, string> | undefined),
-      },
-    });
+  private async request<T>(url: string, options: RequestInit = {}, retryCount = 0): Promise<T> {
+    const hasBody = options.body !== undefined && options.body !== null;
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        ...options,
+        credentials: 'same-origin',
+        headers: {
+          ...this.authHeaders(hasBody),
+          ...(options.headers as Record<string, string> | undefined),
+        },
+      });
+    } catch {
+      if (retryCount < 1) {
+        await new Promise((r) => setTimeout(r, 1200));
+        return this.request<T>(url, options, retryCount + 1);
+      }
+      throw new Error('Could not connect to the server. Please check your connection and try again.');
+    }
 
-    const data = await res.json().catch(() => ({}));
+    if ((res.status === 502 || res.status === 503 || res.status === 504) && retryCount < 1) {
+      await new Promise((r) => setTimeout(r, 1200));
+      return this.request<T>(url, options, retryCount + 1);
+    }
+
+    const contentType = res.headers.get('content-type') ?? '';
+    const isJson = contentType.includes('application/json');
+    const data = isJson ? await res.json().catch(() => ({})) : {};
+
     if (res.status === 401 && this.isAuthenticated()) {
       this.clearSession();
     }
     if (!res.ok) {
-      const msg =
-        typeof (data as { error?: unknown }).error === 'string'
-          ? (data as { error: string }).error
-          : 'Request failed. Please try again.';
-      throw new Error(msg);
+      if (typeof (data as { error?: unknown }).error === 'string') {
+        throw new Error((data as { error: string }).error);
+      }
+      if (res.status === 502 || res.status === 503 || res.status === 504) {
+        throw new Error('Server is restarting or busy. Please wait a few seconds and try again.');
+      }
+      if (res.status === 403) {
+        throw new Error('Access blocked (403). Please refresh the page and try again.');
+      }
+      if (res.status === 404) {
+        throw new Error('Admin API endpoint not found (404). Please refresh the page.');
+      }
+      throw new Error(`Request failed (${res.status}). Please try again.`);
+    }
+    if (!isJson) {
+      throw new Error('Unexpected server response. Please refresh the page and try again.');
     }
     return data as T;
   }

@@ -5,7 +5,7 @@ import {
   writeResponseToNodeResponse,
 } from '@angular/ssr/node';
 import express, {NextFunction, Request, Response} from 'express';
-import {randomBytes, scryptSync, timingSafeEqual} from 'node:crypto';
+import {createHash, randomBytes, scryptSync, timingSafeEqual} from 'node:crypto';
 import {join} from 'node:path';
 import {INITIAL_PRODUCTS} from './app/data/products';
 import type {
@@ -94,8 +94,8 @@ function hashPasswordWithSalt(password: string, salt: string): string {
 }
 
 function safeEqualsString(a: string, b: string): boolean {
-  const bufA = scryptSync(a, 'solecraft-cmp-salt', 32);
-  const bufB = scryptSync(b, 'solecraft-cmp-salt', 32);
+  const bufA = createHash('sha256').update(a, 'utf8').digest();
+  const bufB = createHash('sha256').update(b, 'utf8').digest();
   return timingSafeEqual(bufA, bufB);
 }
 
@@ -814,7 +814,14 @@ app.get('/api/admin/subscribers', requireAdmin, (_req, res) => {
 });
 
 app.delete('/api/admin/subscribers/:email', requireAdmin, (req, res) => {
-  const email = sanitizeText(decodeURIComponent(String(req.params['email'] ?? '')), 254).toLowerCase();
+  let decoded = '';
+  try {
+    decoded = decodeURIComponent(String(req.params['email'] ?? ''));
+  } catch {
+    res.status(400).json({error: 'Invalid email parameter.'});
+    return;
+  }
+  const email = sanitizeText(decoded, 254).toLowerCase();
   if (!subscribersStore.has(email)) {
     res.status(404).json({error: 'Subscriber not found.'});
     return;
@@ -826,6 +833,25 @@ app.delete('/api/admin/subscribers/:email', requireAdmin, (req, res) => {
 // Return JSON 404 for unknown API paths rather than rendering HTML
 app.use('/api', (_req, res) => {
   res.status(404).json({error: 'API endpoint not found.'});
+});
+
+// Return clean JSON errors for malformed JSON or unexpected API failures
+app.use('/api', (err: unknown, _req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  if (
+    err &&
+    typeof err === 'object' &&
+    'type' in err &&
+    (err as {type?: unknown}).type === 'entity.parse.failed'
+  ) {
+    res.status(400).json({error: 'Invalid JSON request body.'});
+    return;
+  }
+  console.error('[API Error]', err instanceof Error ? err.message : 'Unknown error');
+  res.status(500).json({error: 'Internal server error. Please try again.'});
 });
 
 /**
